@@ -1082,9 +1082,10 @@
             world.pendingAnswer = answerText;
             world.pendingQuestion = questionPrompt;
 
+            // Umístíme plovoucí odpověď bezpečně nad ponorku
             world.floatingAnswer = {
                 text: answerText,
-                depth: Math.max(20, world.subDepth - 25),
+                depth: Math.max(15, world.subDepth - 95),
                 x: world.width * 0.5,
                 alpha: 1
             };
@@ -1533,6 +1534,29 @@
 
             ctx.restore();
 
+            // Plovoucí odpověď kreslíme až za ponorkou, aby byla vždy jasně nad ní
+            if (world.floatingAnswer) {
+                const fy = depthToScreenY(world.floatingAnswer.depth);
+                if (fy > -40 && fy < h + 40) {
+                    ctx.save();
+                    ctx.font = '800 13px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    const txt = world.floatingAnswer.text;
+                    const padX = 12;
+                    const tw = ctx.measureText(txt).width + padX * 2;
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.roundRect(world.floatingAnswer.x - tw / 2, fy - 13, tw, 24, 12);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.fillText(txt, world.floatingAnswer.x, fy + 3);
+                    ctx.restore();
+                }
+            }
+
             for (const pt of world.particles) {
                 const py = depthToScreenY(pt.depth);
                 ctx.save();
@@ -1625,7 +1649,7 @@
         }
 
         async function evaluateWithGemini(rawAnswer, qObj) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+            const modelsToTry = ['gemini-2.5-flash', 'gemini-3-flash-preview'];
             const systemInstruction = `Jsi přísný, ale chytrý rozhodčí české hry KRILLION CZ.
 Hráč odpovídá na otázku.
 Pravidla:
@@ -1651,17 +1675,28 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
                 generationConfig: { responseMimeType: 'application/json' }
             };
 
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!res.ok) throw new Error('Gemini API error');
-            const data = await res.json();
-            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            const clean = txt.replace(/```json|```/g, '').trim();
-            return JSON.parse(clean);
+            let lastErr = null;
+            for (const modelName of modelsToTry) {
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) {
+                        const errBody = await res.text().catch(() => '');
+                        throw new Error(`${modelName} HTTP ${res.status}: ${errBody.slice(0, 140)}`);
+                    }
+                    const data = await res.json();
+                    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                    const clean = txt.replace(/```json|```/g, '').trim();
+                    return JSON.parse(clean);
+                } catch (err) {
+                    lastErr = err;
+                }
+            }
+            throw lastErr || new Error('Gemini API error');
         }
 
         async function validateAnswer(rawAnswer, qObj, forceAcceptedSuggestion = false) {
@@ -1717,12 +1752,12 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
             } catch (err) {
                 console.warn('Gemini fallback:', err);
                 game.timerPaused = false;
-                // Pokud Gemini API odmítne klíč nebo spadne síť, zkusíme ještě jednou lokální shodu
                 const retryLocal = checkLocalMatch(trimmed, qObj);
                 if (retryLocal && retryLocal.valid) {
                     return retryLocal;
                 }
-                return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'AI ověření selhalo — zkontroluj API klíč nebo zkus jinou odpověď.' };
+                const shortMsg = err && err.message ? err.message : 'neznámá chyba API';
+                return { valid: false, tier: 'Miss', canonical: trimmed, reason: `AI ověření selhalo (${shortMsg}).` };
             }
         }
 
