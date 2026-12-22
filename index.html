@@ -405,7 +405,7 @@
 
     <!-- MAIN GAME ENGINE -->
     <script>
-        const GEMINI_API_KEY = "AQ.Ab8RN6JCV2djBy_IOsrbzK18t4ABUla_nKdZbyKMWR_t4qOLvA";
+        const GEMINI_API_KEY = "AQ.Ab8RN6JD_4GYyd-SBWn47GKDqwYEQXPStcqQkHM6HMuc2dXoVA";
         const ADMIN_PASSWORD = "negrnegr";
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyCYLRyhh1rlAUqoo8jaSHlAJGSf7P-en9k",
@@ -1574,7 +1574,7 @@
         }
 
         async function evaluateWithGemini(rawAnswer, qObj) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent`;
             const systemInstruction = `Jsi rozhodčí hry. Posuď, zda odpověď hráče platí na zadanou otázku (uznávej i jména/příjmení postav a běžná synonyma).
 Pokud odpověď platí, vrať {"valid":true,"tier":"Plankton|Scholar|Rare|Deep Cut|One in a Negrlion","canonical":"...","reason":""}.
 Pokud odpověď neplatí, vrať {"valid":false,"tier":"Miss","canonical":"","reason":"..."}.
@@ -1582,7 +1582,10 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
 
             const res = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': GEMINI_API_KEY
+                },
                 body: JSON.stringify({
                     contents: [{ role: 'user', parts: [{ text: `Otázka: "${qObj.prompt}"\nOdpověď: "${rawAnswer}"` }] }],
                     systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -1626,7 +1629,7 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
                 const aiRes = await evaluateWithGemini(trimmed, qObj);
                 game.timerPaused = false;
 
-                if (!aiRes || !aiRes.recognized) {
+                if (!aiRes) {
                     const fb = evaluateFallbackKnowledge(trimmed, qObj);
                     if (fb) return fb;
                     return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
@@ -1644,7 +1647,7 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
                     return { valid: true, tier: aiRes.tier, canonical: aiRes.canonical || trimmed };
                 }
 
-                return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tohle na zadanou otázku nesedí.' };
+                return { valid: false, tier: 'Miss', canonical: trimmed, reason: aiRes.reason || 'Tohle na zadanou otázku nesedí.' };
             } catch (err) {
                 game.timerPaused = false;
                 const fb = evaluateFallbackKnowledge(trimmed, qObj);
