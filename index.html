@@ -1027,10 +1027,10 @@
             world.pendingAnswer = answerText;
             world.pendingQuestion = questionPrompt;
 
-            // Zobrazuje se znatelně nad ponorkou
+            // Zobrazuje se vysoko nad ponorkou, nikdy v ní
             world.floatingAnswer = {
                 text: answerText,
-                depth: Math.max(10, world.subDepth - 230),
+                depth: Math.max(5, world.subDepth - 320),
                 x: world.width * 0.5,
                 alpha: 1
             };
@@ -1268,7 +1268,8 @@
         }
 
         function depthToScreenY(d) {
-            return world.height * 0.44 + (d - world.cameraDepth) * 0.42;
+            const diveScreenDrop = world.phase === 'diving' ? Math.min(95, world.diveVelocity * 0.035) : 0;
+            return world.height * 0.44 + diveScreenDrop + (d - world.cameraDepth) * 0.42;
         }
 
         function renderScene() {
@@ -1445,9 +1446,9 @@
 
             ctx.restore();
 
-            // Plovoucí odpověď nad ponorkou
+            // Plovoucí odpověď vysoko nad ponorkou
             if (world.floatingAnswer) {
-                const fy = depthToScreenY(world.floatingAnswer.depth);
+                const fy = depthToScreenY(world.floatingAnswer.depth) - 48;
                 if (fy > -40 && fy < h + 40) {
                     ctx.save();
                     ctx.font = '800 13px Inter, sans-serif';
@@ -1455,8 +1456,8 @@
                     const txt = world.floatingAnswer.text;
                     const padX = 12;
                     const tw = ctx.measureText(txt).width + padX * 2;
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.6)';
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     ctx.roundRect(world.floatingAnswer.x - tw / 2, fy - 13, tw, 24, 12);
@@ -1510,7 +1511,29 @@
             requestAnimationFrame(frameLoop);
         }
 
-        // VYHODNOCOVÁNÍ ODPOVĚDÍ (LOKÁLNÍ + SYNONYMA + JMÉNA + GEMINI AI)
+        // VYHODNOCOVÁNÍ ODPOVĚDÍ (LOKÁLNÍ + SYNONYMA + JMÉNA + GEMINI AI + ZÁLOŽNÍ ZNALOSTI)
+        const FALLBACK_AFRICA_CAPITALS = {
+            plankton: ['kahira', 'nairobi', 'alzir', 'rabat', 'tunis'],
+            scholar: ['kampala', 'lusaka', 'harare', 'gaborone', 'pretoria', 'kapskeho mesta', 'dakar', 'accra', 'addis abeba'],
+            rare: ['windhoek', 'lilongwe', 'maputo', 'bamako', 'kigali', 'antananarivo', 'abuja'],
+            deepCut: ['gitega', 'maseru', 'mbabane', 'nouakchott', 'banjul', 'bissau', 'djibouti', 'asmara', 'freetown', 'monrovia', 'lome', 'porto-novo', 'niamey', 'ndjamena', 'bangui', 'brazzaville', 'kinshasa', 'libreville', 'malabo', 'sao tome', 'mogadiso', 'khartoum', 'juba'],
+            krillion: ['moroni', 'port louis', 'victoria', 'praia']
+        };
+
+        function evaluateFallbackKnowledge(trimmed, qObj) {
+            const norm = normalize(trimmed);
+            const pNorm = normalize(qObj.prompt || '');
+            if (pNorm.includes('hlavni mesto') && pNorm.includes('africe')) {
+                for (const [tierKey, list] of Object.entries(FALLBACK_AFRICA_CAPITALS)) {
+                    if (list.includes(norm)) {
+                        const mappedTier = tierKey === 'krillion' ? 'One in a Negrlion' : tierKey === 'deepCut' ? 'Deep Cut' : tierKey.charAt(0).toUpperCase() + tierKey.slice(1);
+                        return { valid: true, tier: mappedTier, canonical: trimmed };
+                    }
+                }
+            }
+            return null;
+        }
+
         function checkLocalMatch(rawAnswer, qObj) {
             const norm = normalize(rawAnswer);
             if (!norm) return null;
@@ -1608,6 +1631,8 @@ Odpověz POUZE čistým JSON objektem bez markdownu:
                 game.timerPaused = false;
 
                 if (!aiRes || !aiRes.recognized) {
+                    const fb = evaluateFallbackKnowledge(trimmed, qObj);
+                    if (fb) return fb;
                     return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
                 }
 
@@ -1626,6 +1651,8 @@ Odpověz POUZE čistým JSON objektem bez markdownu:
                 return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tohle na zadanou otázku nesedí.' };
             } catch {
                 game.timerPaused = false;
+                const fb = evaluateFallbackKnowledge(trimmed, qObj);
+                if (fb) return fb;
                 return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
             }
         }
