@@ -278,7 +278,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
         import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-        import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+        import { getDatabase, ref, get, set, remove, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
         const fbConfig = window.FIREBASE_CONFIG || {};
         const hasConfig = Boolean(fbConfig.apiKey && fbConfig.databaseURL);
@@ -354,6 +354,10 @@
                     tomorrow: tomorrowQ,
                     updatedAt: Date.now()
                 });
+            },
+            deleteUserDailyAttempt: async (dateKey, uid) => {
+                if (!db || !uid) return;
+                await remove(ref(db, `krillion/attempts/${dateKey}/${uid}`));
             }
         };
 
@@ -2106,6 +2110,20 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
         document.getElementById('btn-admin-unlock-today').addEventListener('click', () => {
             localStorage.removeItem(`krillion_cz_lock_${getTodayKey()}`);
             window.__fbRemoteLock = null;
+            location.reload();
+        });
+        document.getElementById('btn-admin-unlock-today').addEventListener('click', async () => {
+            const todayKey = getTodayKey();
+            localStorage.removeItem(`krillion_cz_lock_${todayKey}`);
+            window.__fbRemoteLock = null;
+            const user = window.__fb?.getUser?.();
+            if (window.__fb?.enabled && user && typeof window.__fb.deleteUserDailyAttempt === 'function') {
+                try {
+                    await window.__fb.deleteUserDailyAttempt(todayKey, user.uid);
+                } catch (err) {
+                    console.error('Failed to remove daily attempt in Firebase:', err);
+                }
+            }
             location.reload();
         });
 
