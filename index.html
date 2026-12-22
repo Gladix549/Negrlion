@@ -80,8 +80,15 @@
     <!-- Top HUD -->
     <header id="top-hud" class="fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 pointer-events-none">
         <div class="flex items-center gap-3 pointer-events-auto">
-            <div class="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center shadow-lg">
-                <span class="text-xl leading-none">SUB</span>
+            <div class="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center shadow-lg text-amber-300">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 13h11a4 4 0 0 0 0-8H9a4 4 0 0 0-4 4v4Z"></path>
+                    <path d="M5 11H2"></path>
+                    <path d="M10 5V3"></path>
+                    <path d="M8 3h4"></path>
+                    <circle cx="11" cy="9" r="1"></circle>
+                    <circle cx="15" cy="9" r="1"></circle>
+                </svg>
             </div>
             <div>
                 <div class="flex items-center gap-2">
@@ -1082,621 +1089,41 @@
             world.pendingAnswer = answerText;
             world.pendingQuestion = questionPrompt;
 
-            // Umístíme plovoucí odpověď bezpečně nad ponorku
+            // Výrazně větší odstup nad ponorkou (~90+ px na obrazovce)
             world.floatingAnswer = {
                 text: answerText,
-                depth: Math.max(15, world.subDepth - 95),
+                depth: Math.max(10, world.subDepth - 220),
                 x: world.width * 0.5,
                 alpha: 1
             };
 
             world.phase = 'anticipate';
-            world.phaseTimer = 0;
-            world.phaseDuration = 0.52;
-            world.diveVelocity = 0;
-            world.headlightOff = false;
-            world.beamColor = '#ffffff';
-            world.blackoutAlpha = 0;
-
-            playAnticipationHum();
-        }
-
-        function triggerTierClimax(tier) {
-            stopDiveAudioLoop();
-            playTierSound(tier);
-
-            const revealCard = document.getElementById('climax-reveal-card');
-            const badgeEl = document.getElementById('climax-tier-badge');
-            const ptsEl = document.getElementById('climax-points-text');
-            const dptEl = document.getElementById('climax-depth-text');
-            const tInfo = TIERS[tier] || TIERS.Miss;
-
-            if (tier === 'Plankton') {
-                world.headlightOff = true;
-                world.subAngle = 0.35;
-                world.shakeMag = 6;
-                spawnSmokePuffs(world.subDepth, 16);
-                spawnSonar(world.subDepth, '#38bdf8', 110);
-            } else if (tier === 'Scholar') {
-                world.beamColor = '#22d3ee';
-                world.shakeMag = 5;
-                spawnSonar(world.subDepth, '#22d3ee', 150);
-                spawnExplosion(world.subDepth, '#22d3ee', 18, 0.7);
-            } else if (tier === 'Rare') {
-                world.beamColor = '#34d399';
-                world.shakeMag = 12;
-                spawnSonar(world.subDepth, '#34d399', 240);
-                setTimeout(() => spawnSonar(world.subDepth, '#6ee7b7', 310), 130);
-                spawnExplosion(world.subDepth, '#34d399', 42, 1.15);
-            } else if (tier === 'Deep Cut') {
-                world.beamColor = '#a78bfa';
-                world.shakeMag = 18;
-                triggerLightningBolt();
-                spawnSonar(world.subDepth, '#a78bfa', 300);
-                setTimeout(() => spawnSonar(world.subDepth, '#c4b5fd', 380), 120);
-                setTimeout(() => spawnSonar(world.subDepth, '#8b5cf6', 450), 240);
-                spawnExplosion(world.subDepth, '#a78bfa', 64, 1.45);
-            } else if (tier === 'One in a Negrlion') {
-                world.beamColor = '#fbbf24';
-                world.blackoutAlpha = 0;
-                world.shakeMag = 28;
-                triggerLightningBolt();
-                spawnSonar(world.subDepth, '#fbbf24', 360);
-                setTimeout(() => spawnSonar(world.subDepth, '#fef08a', 460), 110);
-                setTimeout(() => spawnSonar(world.subDepth, '#f59e0b', 560), 220);
-                spawnExplosion(world.subDepth, '#fbbf24', 95, 1.85);
-                setTimeout(() => spawnExplosion(world.subDepth, '#fef08a', 60, 1.4), 140);
-            } else {
-                world.shakeMag = 4;
-                spawnSonar(world.subDepth, '#94a3b8', 90);
-            }
-
-            game.totalPoints += tInfo.points;
-            document.getElementById('hud-points-value').textContent = String(game.totalPoints);
-            document.getElementById('hud-depth-value').textContent = Math.round(world.subDepth).toLocaleString('cs-CZ');
-
-            badgeEl.className = `inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest mb-1.5 ${tInfo.badgeBg}`;
-            badgeEl.textContent = tInfo.name;
-            ptsEl.textContent = `+${tInfo.points} BODŮ`;
-            ptsEl.style.color = tInfo.color;
-            dptEl.textContent = tInfo.depthGain > 0 ? `Ponor +${tInfo.depthGain.toLocaleString('cs-CZ')} m` : 'Bez ponoru';
-
-            revealCard.classList.remove('hidden', 'boom-reveal');
-            void revealCard.offsetWidth;
-            revealCard.classList.add('boom-reveal');
-
-            game.results[game.roundIndex] = {
-                round: game.roundIndex + 1,
-                question: world.pendingQuestion,
-                answer: world.pendingAnswer,
-                tier: tInfo.name,
-                points: tInfo.points,
-                depthGain: tInfo.depthGain,
-                totalDepthAfter: Math.round(world.subDepth)
-            };
-
-            const nextBtn = document.getElementById('btn-next-round');
-            nextBtn.textContent = game.roundIndex < TOTAL_ROUNDS - 1 ? 'Další otázka →' : 'Zobrazit souhrn →';
-            nextBtn.classList.remove('hidden');
-        }
-
-        function updatePhysics(dt) {
-            const safeDt = Math.min(dt, 0.05);
-            world.time += safeDt;
-
-            if (world.shakeMag > 0) {
-                world.shakeMag = Math.max(0, world.shakeMag - safeDt * 38);
-            }
-
-            if (world.lightningTimer > 0) {
-                world.lightningTimer = Math.max(0, world.lightningTimer - safeDt);
-                if (world.lightningBolt) {
-                    world.lightningBolt.alpha = Math.max(0, world.lightningBolt.alpha - safeDt * 3.8);
-                }
-            }
-
-            if (world.currentHitTimer > 0) {
-                world.currentHitTimer = Math.max(0, world.currentHitTimer - safeDt);
-            }
-
-            if (world.phase === 'anticipate') {
-                world.phaseTimer += safeDt;
-                const p = Math.min(1, world.phaseTimer / world.phaseDuration);
-                world.subAngle = p * 0.65;
-                world.spotlight = 0.45 + p * 0.55;
-                if (p >= 1) {
-                    world.phase = 'diving';
-                    world.phaseTimer = 0;
-                    world.diveVelocity = 55;
-                    startDiveAudioLoop();
-                    playDiveWhoosh(0.65);
-                }
-            } else if (world.phase === 'diving') {
-                world.phaseTimer += safeDt;
-                const traveled = Math.max(0, world.subDepth - world.startDepth);
-                const remaining = Math.max(0, world.targetDepth - world.subDepth);
-
-                if (world.pendingTier === 'Plankton') {
-                    world.diveVelocity = Math.min(240, 55 + traveled * 1.4);
-                    updateDiveAudio(0.22);
-                } else {
-                    const accelRate = world.pendingTier === 'One in a Negrlion' ? 2.65 : 2.15;
-                    const desiredSpeed = Math.min(4600, 65 * Math.pow(1 + traveled / 260, accelRate));
-                    world.diveVelocity += (desiredSpeed - world.diveVelocity) * Math.min(1, safeDt * 8);
-                    const intensity = Math.min(1, traveled / 2800);
-                    updateDiveAudio(intensity);
-
-                    if (world.subDepth > 900 && Math.random() < safeDt * (world.subDepth > 2200 ? 4.2 : 1.8)) {
-                        triggerLightningBolt();
-                        world.shakeMag = Math.max(world.shakeMag, world.subDepth > 2200 ? 9 : 5);
-                    }
-                    if (world.subDepth > 600 && world.currentHitTimer <= 0 && Math.random() < safeDt * 1.3) {
-                        world.currentHitTimer = 0.45;
-                        world.currentHitDir = Math.random() < 0.5 ? -1 : 1;
-                    }
-                }
-
-                const brakeZone = Math.max(60, world.diveVelocity * 0.14);
-                let step = world.diveVelocity * safeDt;
-                if (remaining < brakeZone && remaining > 0) {
-                    step = Math.min(step, Math.max(28 * safeDt, remaining * 0.35));
-                }
-
-                if (step >= remaining) {
-                    world.subDepth = world.targetDepth;
-                    if (world.pendingTier === 'One in a Negrlion') {
-                        world.phase = 'blackout';
-                        world.phaseTimer = 0;
-                        world.phaseDuration = 0.42;
-                        world.diveVelocity = 0;
-                    } else {
-                        world.phase = 'stopped';
-                        world.diveVelocity = 0;
-                        world.subAngle = 0;
-                        triggerTierClimax(world.pendingTier);
-                    }
-                } else {
-                    world.subDepth += step;
-                    world.subAngle = 0.65 + Math.min(0.45, world.diveVelocity / 5500);
-                    if (Math.random() < safeDt * 26) {
-                        spawnBubbles(2);
-                    }
-                }
-            } else if (world.phase === 'blackout') {
-                world.phaseTimer += safeDt;
-                const p = Math.min(1, world.phaseTimer / world.phaseDuration);
-                world.blackoutAlpha = p < 0.65 ? p / 0.65 : Math.max(0, 1 - (p - 0.65) / 0.35);
-                if (p >= 1) {
-                    world.blackoutAlpha = 0;
-                    world.phase = 'stopped';
-                    world.subAngle = 0;
-                    triggerTierClimax('One in a Negrlion');
-                }
-            } else {
-                world.subAngle += (0 - world.subAngle) * Math.min(1, safeDt * 8);
-                world.spotlight += (0.45 - world.spotlight) * Math.min(1, safeDt * 4);
-                stopDiveAudioLoop();
-            }
-
-            const swayAmp = world.phase === 'diving' ? 14 : 5;
-            const currentOffset = world.currentHitTimer > 0
-                ? Math.sin((0.45 - world.currentHitTimer) * Math.PI * 4) * 26 * world.currentHitDir
-                : 0;
-            world.subSwayX = Math.sin(world.time * 2.3) * swayAmp + currentOffset;
-
-            const leadOffset = world.phase === 'diving' ? Math.min(180, world.diveVelocity * 0.05) : 0;
-            const desiredCamDepth = world.subDepth + leadOffset;
-            world.cameraDepth += (desiredCamDepth - world.cameraDepth) * Math.min(1, safeDt * 9.5);
-
-            document.getElementById('hud-depth-value').textContent = Math.round(world.subDepth).toLocaleString('cs-CZ');
-            document.getElementById('hud-zone-label').textContent = getBiomeLabel(world.subDepth);
-
-            for (let i = world.bubbles.length - 1; i >= 0; i--) {
-                const b = world.bubbles[i];
-                b.depth -= b.vy * safeDt;
-                b.x += (b.vx + Math.sin(world.time * 4 + i) * 18) * safeDt;
-                b.alpha -= safeDt * 0.25;
-                if (b.alpha <= 0) world.bubbles.splice(i, 1);
-            }
-
-            for (let i = world.smokePuffs.length - 1; i >= 0; i--) {
-                const s = world.smokePuffs[i];
-                s.depth += s.vy * safeDt;
-                s.x += s.vx * safeDt;
-                s.r += 18 * safeDt;
-                s.alpha -= safeDt * 0.55;
-                if (s.alpha <= 0) world.smokePuffs.splice(i, 1);
-            }
-
-            for (let i = world.particles.length - 1; i >= 0; i--) {
-                const pt = world.particles[i];
-                pt.life += safeDt;
-                pt.x += pt.vx * safeDt;
-                pt.depth += pt.vy * safeDt;
-                pt.vx *= Math.pow(0.25, safeDt);
-                pt.vy *= Math.pow(0.25, safeDt);
-                pt.alpha = Math.max(0, 1 - pt.life / pt.maxLife);
-                if (pt.life >= pt.maxLife) world.particles.splice(i, 1);
-            }
-
-            for (let i = world.sonars.length - 1; i >= 0; i--) {
-                const sn = world.sonars[i];
-                sn.radius += 340 * safeDt;
-                sn.alpha = Math.max(0, 1 - sn.radius / sn.maxRadius);
-                if (sn.radius >= sn.maxRadius) world.sonars.splice(i, 1);
-            }
-        }
-
-        function depthToScreenY(d) {
-            const subScreenAnchorY = world.height * 0.44;
-            return subScreenAnchorY + (d - world.cameraDepth) * 0.42;
-        }
-
-        function renderScene() {
-            const w = world.width;
-            const h = world.height;
-            const camD = world.cameraDepth;
-
-            const darkness = Math.min(0.82, camD / 5500);
-            const grad = ctx.createLinearGradient(0, 0, 0, h);
-            grad.addColorStop(0, camD < 120 ? '#082f49' : '#020617');
-            grad.addColorStop(0.55, darkness > 0.45 ? '#04091a' : '#0c4a6e');
-            grad.addColorStop(1, '#020617');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-
-            ctx.save();
-            if (world.shakeMag > 0.2) {
-                const sx = (Math.random() - 0.5) * world.shakeMag * 1.4;
-                const sy = (Math.random() - 0.5) * world.shakeMag * 1.4;
-                ctx.translate(sx, sy);
-            }
-
-            const surfaceY = depthToScreenY(0);
-            if (surfaceY > -80 && surfaceY < h + 80) {
-                ctx.beginPath();
-                ctx.moveTo(0, surfaceY);
-                for (let x = 0; x <= w; x += 24) {
-                    const wy = surfaceY + Math.sin(x * 0.018 + world.time * 2.4) * 5;
-                    ctx.lineTo(x, wy);
-                }
-                ctx.lineTo(w, h);
-                ctx.lineTo(0, h);
-                ctx.closePath();
-                ctx.fillStyle = 'rgba(14, 165, 233, 0.16)';
-                ctx.fill();
-
-                ctx.beginPath();
-                for (let x = 0; x <= w; x += 24) {
-                    const wy = surfaceY + Math.sin(x * 0.018 + world.time * 2.4) * 5;
-                    if (x === 0) ctx.moveTo(x, wy);
-                    else ctx.lineTo(x, wy);
-                }
-                ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
-                ctx.lineWidth = 2.5;
-                ctx.stroke();
-            }
-
-            const stepMeters = 250;
-            const firstMark = Math.max(250, Math.floor((camD - 600) / stepMeters) * stepMeters);
-            const lastMark = camD + 1600;
-            ctx.font = '700 11px Inter, sans-serif';
-            ctx.textAlign = 'left';
-            for (let m = firstMark; m <= lastMark; m += stepMeters) {
-                const y = depthToScreenY(m);
-                if (y < 50 || y > h - 20) continue;
-                ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(16, y);
-                ctx.lineTo(54, y);
-                ctx.stroke();
-                ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-                ctx.fillText(`${m.toLocaleString('cs-CZ')} m`, 60, y + 4);
-            }
-
-            if (camD > 2900) {
-                const cityAlpha = Math.min(0.55, (camD - 2900) / 1500);
-                ctx.fillStyle = `rgba(251, 191, 36, ${cityAlpha * 0.14})`;
-                const towerCount = 9;
-                const spacing = w / towerCount;
-                for (let i = 0; i < towerCount; i++) {
-                    const th = 70 + ((i * 53) % 130);
-                    const tx = i * spacing + 14;
-                    const ty = h - th;
-                    ctx.fillRect(tx, ty, spacing - 28, th);
-                    ctx.fillStyle = `rgba(253, 224, 71, ${cityAlpha * 0.45})`;
-                    for (let wy = ty + 14; wy < h - 18; wy += 24) {
-                        for (let wx = tx + 10; wx < tx + spacing - 36; wx += 18) {
-                            if (((i + wy) % 3) === 0) {
-                                ctx.fillRect(wx, wy, 6, 8);
-                            }
-                        }
-                    }
-                    ctx.fillStyle = `rgba(251, 191, 36, ${cityAlpha * 0.14})`;
-                }
-            }
-
-            if (world.floatingAnswer) {
-                const fy = depthToScreenY(world.floatingAnswer.depth);
-                if (fy > -40 && fy < h + 40) {
-                    ctx.save();
-                    ctx.font = '800 13px Inter, sans-serif';
-                    ctx.textAlign = 'center';
-                    const txt = world.floatingAnswer.text;
-                    const padX = 12;
-                    const tw = ctx.measureText(txt).width + padX * 2;
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-                    ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    ctx.roundRect(world.floatingAnswer.x - tw / 2, fy - 13, tw, 24, 12);
-                    ctx.fill();
-                    ctx.stroke();
-                    ctx.fillStyle = '#e0f2fe';
-                    ctx.fillText(txt, world.floatingAnswer.x, fy + 3);
-                    ctx.restore();
-                }
-            }
-
-            for (const sn of world.sonars) {
-                const sy = depthToScreenY(sn.depth);
-                ctx.save();
-                ctx.beginPath();
-                ctx.arc(sn.x, sy, sn.radius, 0, Math.PI * 2);
-                ctx.strokeStyle = sn.color;
-                ctx.globalAlpha = sn.alpha * 0.7;
-                ctx.lineWidth = 2.5;
-                ctx.stroke();
-                ctx.restore();
-            }
-
-            for (const b of world.bubbles) {
-                const by = depthToScreenY(b.depth);
-                if (by < -20 || by > h + 20) continue;
-                ctx.save();
-                ctx.globalAlpha = Math.max(0, b.alpha);
-                ctx.beginPath();
-                ctx.arc(b.x, by, b.r, 0, Math.PI * 2);
-                ctx.fillStyle = b.color;
-                ctx.fill();
-                ctx.restore();
-            }
-
-            for (const s of world.smokePuffs) {
-                const sy = depthToScreenY(s.depth);
-                ctx.save();
-                ctx.globalAlpha = Math.max(0, s.alpha);
-                ctx.beginPath();
-                ctx.arc(s.x, sy, s.r, 0, Math.PI * 2);
-                ctx.fillStyle = '#334155';
-                ctx.fill();
-                ctx.restore();
-            }
-
-            const subX = w * 0.5 + world.subSwayX;
-            const subY = depthToScreenY(world.subDepth) + (world.phase === 'idle' ? Math.sin(world.time * 2.2) * 5 : 0);
-
-            ctx.save();
-            ctx.translate(subX, subY);
-            ctx.rotate(world.subAngle);
-
-            if (!world.headlightOff) {
-                const beamLen = 220 + world.spotlight * 120;
-                const beamGrad = ctx.createLinearGradient(28, 0, 28 + beamLen, 0);
-                beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.24)');
-                beamGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-                ctx.fillStyle = beamGrad;
-                ctx.beginPath();
-                ctx.moveTo(28, -5);
-                ctx.lineTo(28 + beamLen, -68);
-                ctx.lineTo(28 + beamLen, 68);
-                ctx.lineTo(28, 5);
-                ctx.closePath();
-                ctx.fill();
-            }
-
-            const propSpin = Math.sin(world.time * (world.phase === 'diving' ? 42 : 12)) * 8;
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(-38, -2, 8, 4);
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(-41, -propSpin * 0.5 - 4, 3, Math.abs(propSpin) + 8);
-
-            ctx.fillStyle = '#facc15';
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 32, 16, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = '#ca8a04';
-            ctx.stroke();
-
-            ctx.fillStyle = '#eab308';
-            ctx.beginPath();
-            ctx.roundRect(-8, -23, 16, 10, 4);
-            ctx.fill();
-
-            ctx.fillStyle = '#0f172a';
-            [-12, 0, 12].forEach((ox) => {
-                ctx.beginPath();
-                ctx.arc(ox, 0, 4.2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = '#7dd3fc';
-                ctx.beginPath();
-                ctx.arc(ox - 1, -1, 1.5, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = '#0f172a';
-            });
-
-            ctx.beginPath();
-            ctx.arc(31, 0, 3.5, 0, Math.PI * 2);
-            ctx.fillStyle = world.headlightOff ? '#334155' : world.beamColor;
-            ctx.fill();
-
-            ctx.restore();
-
-            // Plovoucí odpověď kreslíme až za ponorkou, aby byla vždy jasně nad ní
-            if (world.floatingAnswer) {
-                const fy = depthToScreenY(world.floatingAnswer.depth);
-                if (fy > -40 && fy < h + 40) {
-                    ctx.save();
-                    ctx.font = '800 13px Inter, sans-serif';
-                    ctx.textAlign = 'center';
-                    const txt = world.floatingAnswer.text;
-                    const padX = 12;
-                    const tw = ctx.measureText(txt).width + padX * 2;
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    ctx.roundRect(world.floatingAnswer.x - tw / 2, fy - 13, tw, 24, 12);
-                    ctx.fill();
-                    ctx.stroke();
-                    ctx.fillStyle = '#e0f2fe';
-                    ctx.fillText(txt, world.floatingAnswer.x, fy + 3);
-                    ctx.restore();
-                }
-            }
-
-            for (const pt of world.particles) {
-                const py = depthToScreenY(pt.depth);
-                ctx.save();
-                ctx.globalAlpha = pt.alpha;
-                ctx.fillStyle = pt.color;
-                ctx.beginPath();
-                ctx.arc(pt.x, py, pt.size, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-            }
-
-            if (world.lightningBolt && world.lightningBolt.alpha > 0.02) {
-                ctx.save();
-                ctx.globalAlpha = world.lightningBolt.alpha;
-                ctx.strokeStyle = '#e9d5ff';
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                world.lightningBolt.pts.forEach((p, idx) => {
-                    if (idx === 0) ctx.moveTo(p.x, p.y);
-                    else ctx.lineTo(p.x, p.y);
-                });
-                ctx.stroke();
-                ctx.restore();
-            }
-
-            if (world.blackoutAlpha > 0.01) {
-                ctx.fillStyle = `rgba(2, 6, 23, ${Math.min(0.96, world.blackoutAlpha)})`;
-                ctx.fillRect(0, 0, w, h);
-            }
-
-            ctx.restore();
-        }
-
-        let lastFrameTime = performance.now();
-        function frameLoop(now) {
-            const dt = (now - lastFrameTime) / 1000;
-            lastFrameTime = now;
-            updatePhysics(dt);
-            renderScene();
-            requestAnimationFrame(frameLoop);
-        }
-
-        // =====================================================================
-        // 6. VYHODNOCOVÁNÍ ODPOVĚDÍ (LOKÁLNÍ + SYNONYMA + GEMINI AI)
-        // =====================================================================
-        function checkLocalMatch(rawAnswer, qObj) {
+// ... existing code ... -->
+        function fallbackHeuristicEvaluation(rawAnswer, qObj) {
             const norm = normalize(rawAnswer);
-            if (!norm) return null;
-
-            if (qObj.synonyms) {
-                const pairs = String(qObj.synonyms).split(',');
-                for (const pair of pairs) {
-                    const [alias, target] = pair.split('=').map(s => s && s.trim());
-                    if (alias && target && normalize(alias) === norm) {
-                        return { suggestion: target, isSynonym: true };
-                    }
-                }
+            const pNorm = normalize(qObj?.prompt || '');
+            if (!norm || norm.length < 2) {
+                return { valid: false, tier: 'Miss', canonical: rawAnswer, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
             }
 
-            if (SYNONYM_MAP[norm] && normalize(SYNONYM_MAP[norm]) !== norm) {
-                return { suggestion: SYNONYM_MAP[norm], isSynonym: true };
+            // Základní uznání známých odpovědí podle tématu otázky při nedostupném API
+            if (pNorm.includes('hlavni mesto') && pNorm.includes('africe')) {
+                const rareCapitals = ['gitega', 'juba', 'dodoma', 'moroni', 'windhoek', 'lilongwe', 'maseru', 'mbabane', 'nouakchott', 'banjul', 'bissau', 'praia', 'sao tome'];
+                const scholarCapitals = ['kampala', 'lusaka', 'harare', 'gaborone', 'accra', 'dakar', 'abidjan', 'bamako', 'ouagadougou', 'niamey', 'ndjamena', 'kinshasa', 'brazzaville', 'libreville', 'malabo', 'yaounde', 'bangui', 'mogadisu', 'addis abeba', 'asmara', 'djibouti', 'khartoum', 'tripolis', 'antananarivo', 'port louis', 'victoria'];
+                if (rareCapitals.includes(norm)) return { valid: true, tier: 'Rare', canonical: rawAnswer };
+                if (scholarCapitals.includes(norm)) return { valid: true, tier: 'Scholar', canonical: rawAnswer };
+                return { valid: true, tier: 'Plankton', canonical: rawAnswer };
             }
 
-            const buckets = [
-                { tier: 'One in a Negrlion', list: qObj.krillion || [] },
-                { tier: 'Deep Cut', list: qObj.deepCut || [] },
-                { tier: 'Rare', list: qObj.rare || [] },
-                { tier: 'Scholar', list: qObj.scholar || [] },
-                { tier: 'Plankton', list: qObj.plankton || [] }
-            ];
-
-            for (const b of buckets) {
-                for (const item of b.list) {
-                    const nItem = normalize(item);
-                    if (nItem === norm) {
-                        return { valid: true, tier: b.tier, canonical: item };
-                    }
-                    const parts = item.trim().split(/\s+/);
-                    if (parts.length >= 2) {
-                        const first = normalize(parts[0]);
-                        const last = normalize(parts[parts.length - 1]);
-                        if (norm === first || norm === last) {
-                            return { suggestion: item, isPartialName: true };
-                        }
-                    }
-                }
+            if (pNorm.includes('smyccov')) {
+                const rareStrings = ['nyckelharpa', 'hurdy-gurdy', 'yaybahar', 'kemenche', 'sarangi', 'rebec', 'viola da gamba', 'gamba'];
+                const scholarStrings = ['kontrabas', 'basa', 'elektricke housle'];
+                if (rareStrings.includes(norm)) return { valid: true, tier: 'Deep Cut', canonical: rawAnswer };
+                if (scholarStrings.includes(norm)) return { valid: true, tier: 'Scholar', canonical: rawAnswer };
+                return { valid: true, tier: 'Plankton', canonical: rawAnswer };
             }
 
-            return null;
-        }
-
-        async function evaluateWithGemini(rawAnswer, qObj) {
-            const modelsToTry = ['gemini-2.5-flash', 'gemini-3-flash-preview'];
-            const systemInstruction = `Jsi přísný, ale chytrý rozhodčí české hry KRILLION CZ.
-Hráč odpovídá na otázku.
-Pravidla:
-1. Pokud odpověď nedává smysl nebo slovo vůbec nepoznáš, vrať {"recognized":false,"valid":false,"tier":"Miss","canonical":"","suggestion":""}.
-2. Pokud jde o překlep, hovorový výraz nebo jen křestní jméno / příjmení známé osoby, můžeš nabídnout opravu/doplnění v "suggestion" (např. "Kontrabas" nebo "Karel Gott").
-3. Pokud jde o správnou odpověď na otázku, přiřaď kategorii podle vzácnosti/neotřelosti:
-   - "Plankton": úplně běžná, první věc, co každého napadne (včetně nejznámějších celebrit jako Ewa Farna, Waldemar Matuška, Michal David).
-   - "Scholar": běžná až solidní odpověď.
-   - "Rare": méně častá odpověď.
-   - "Deep Cut": velmi vzácná / netradiční odpověď.
-   - "One in a Negrlion": extrémně vzácná, obskurní nebo naprosto výjimečná správná odpověď.
-Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
-{"recognized":true,"valid":true,"tier":"Plankton|Scholar|Rare|Deep Cut|One in a Negrlion","canonical":"...","suggestion":""}`;
-
-            const payload = {
-                contents: [{
-                    role: 'user',
-                    parts: [{
-                        text: `Otázka: "${qObj.prompt}"\nOdpověď hráče: "${rawAnswer}"`
-                    }]
-                }],
-                systemInstruction: { parts: [{ text: systemInstruction }] },
-                generationConfig: { responseMimeType: 'application/json' }
-            };
-
-            let lastErr = null;
-            for (const modelName of modelsToTry) {
-                try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!res.ok) {
-                        const errBody = await res.text().catch(() => '');
-                        throw new Error(`${modelName} HTTP ${res.status}: ${errBody.slice(0, 140)}`);
-                    }
-                    const data = await res.json();
-                    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                    const clean = txt.replace(/```json|```/g, '').trim();
-                    return JSON.parse(clean);
-                } catch (err) {
-                    lastErr = err;
-                }
-            }
-            throw lastErr || new Error('Gemini API error');
+            return { valid: false, tier: 'Miss', canonical: rawAnswer, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
         }
 
         async function validateAnswer(rawAnswer, qObj, forceAcceptedSuggestion = false) {
@@ -1716,6 +1143,11 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
                         ? `Doplnit na „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
                         : `Myslel jsi „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
                 };
+            }
+
+            const hasValidAiKey = typeof GEMINI_API_KEY === 'string' && GEMINI_API_KEY.trim().startsWith('AIza');
+            if (!hasValidAiKey) {
+                return fallbackHeuristicEvaluation(trimmed, qObj);
             }
 
             game.timerPaused = true;
@@ -1752,12 +1184,7 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
             } catch (err) {
                 console.warn('Gemini fallback:', err);
                 game.timerPaused = false;
-                const retryLocal = checkLocalMatch(trimmed, qObj);
-                if (retryLocal && retryLocal.valid) {
-                    return retryLocal;
-                }
-                const shortMsg = err && err.message ? err.message : 'neznámá chyba API';
-                return { valid: false, tier: 'Miss', canonical: trimmed, reason: `AI ověření selhalo (${shortMsg}).` };
+                return fallbackHeuristicEvaluation(trimmed, qObj);
             }
         }
 
