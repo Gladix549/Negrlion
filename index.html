@@ -405,7 +405,7 @@
 
     <!-- MAIN GAME ENGINE -->
     <script>
-        const GEMINI_API_KEY = "AQ.Ab8RN6JD_4GYyd-SBWn47GKDqwYEQXPStcqQkHM6HMuc2dXoVA";
+        const GEMINI_API_KEY = "AQ.Ab8RN6KehLVGOT94OufbImwinf4_OotNstJqrbWyQ8alGmOTIA";
         const ADMIN_PASSWORD = "negrnegr";
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyCYLRyhh1rlAUqoo8jaSHlAJGSf7P-en9k",
@@ -1574,7 +1574,12 @@
         }
 
         async function evaluateWithGemini(rawAnswer, qObj) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent`;
+            const key = String(GEMINI_API_KEY || '').trim();
+            const model = 'gemini-2.5-flash';
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+
+            const headers = { 'Content-Type': 'application/json' };
+
             const systemInstruction = `Jsi rozhodčí hry. Posuď, zda odpověď hráče platí na zadanou otázku (uznávej i jména/příjmení postav a běžná synonyma).
 Pokud odpověď platí, vrať {"valid":true,"tier":"Plankton|Scholar|Rare|Deep Cut|One in a Negrlion","canonical":"...","reason":""}.
 Pokud odpověď neplatí, vrať {"valid":false,"tier":"Miss","canonical":"","reason":"..."}.
@@ -1582,10 +1587,7 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
 
             const res = await fetch(url, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': GEMINI_API_KEY
-                },
+                headers,
                 body: JSON.stringify({
                     contents: [{ role: 'user', parts: [{ text: `Otázka: "${qObj.prompt}"\nOdpověď: "${rawAnswer}"` }] }],
                     systemInstruction: { parts: [{ text: systemInstruction }] },
