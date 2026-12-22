@@ -1664,20 +1664,19 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
             const trimmed = String(rawAnswer || '').trim();
             if (!trimmed) return { valid: false, tier: 'Miss', canonical: '' };
 
-            if (!forceAcceptedSuggestion) {
-                const localHit = checkLocalMatch(trimmed, qObj);
-                if (localHit && localHit.valid) {
-                    return localHit;
-                }
-                if (localHit && (localHit.suggestion || localHit.isSynonym || localHit.isPartialName)) {
-                    return {
-                        needsConfirm: true,
-                        suggestion: localHit.suggestion,
-                        message: localHit.isPartialName
-                            ? `Doplnit na „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
-                            : `Myslel jsi „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
-                    };
-                }
+            const localHit = checkLocalMatch(trimmed, qObj);
+            if (localHit && localHit.valid) {
+                return localHit;
+            }
+
+            if (!forceAcceptedSuggestion && localHit && (localHit.suggestion || localHit.isSynonym || localHit.isPartialName)) {
+                return {
+                    needsConfirm: true,
+                    suggestion: localHit.suggestion,
+                    message: localHit.isPartialName
+                        ? `Doplnit na „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
+                        : `Myslel jsi „${localHit.suggestion}“? Stiskni Enter pro potvrzení.`
+                };
             }
 
             game.timerPaused = true;
@@ -1711,9 +1710,15 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
                 }
 
                 return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tohle na zadanou otázku nesedí.' };
-            } catch {
+            } catch (err) {
+                console.warn('Gemini fallback:', err);
                 game.timerPaused = false;
-                return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
+                // Pokud Gemini API odmítne klíč nebo spadne síť, zkusíme ještě jednou lokální shodu
+                const retryLocal = checkLocalMatch(trimmed, qObj);
+                if (retryLocal && retryLocal.valid) {
+                    return retryLocal;
+                }
+                return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'AI ověření selhalo — zkontroluj API klíč nebo zkus jinou odpověď.' };
             }
         }
 
@@ -1746,6 +1751,9 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
             document.getElementById('round-badge').textContent = `Otázka ${idx + 1} ze ${TOTAL_ROUNDS}`;
             document.getElementById('question-text').textContent = qObj.prompt;
             document.getElementById('question-hint').textContent = qObj.hint || '';
+
+            const qCard = document.querySelector('#view-game > div:first-child');
+            if (qCard) qCard.classList.remove('hidden');
 
             const inp = document.getElementById('answer-input');
             const btn = document.getElementById('btn-submit-answer');
@@ -1789,6 +1797,9 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
             inp.disabled = true;
             btn.disabled = true;
             document.getElementById('feedback-box').classList.add('hidden');
+
+            const qCard = document.querySelector('#view-game > div:first-child');
+            if (qCard) qCard.classList.add('hidden');
 
             triggerDiveSequence(tier, answerLabel, questionPrompt);
         }
