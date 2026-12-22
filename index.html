@@ -1626,20 +1626,25 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
                 const aiRes = await evaluateWithGemini(trimmed, qObj);
                 game.timerPaused = false;
 
-                if (aiRes && aiRes.valid && TIERS[aiRes.tier] && aiRes.tier !== 'Miss') {
+                if (!aiRes || !aiRes.recognized) {
+                    const fb = evaluateFallbackKnowledge(trimmed, qObj);
+                    if (fb) return fb;
+                    return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tuhle odpověď jsem nepoznal. Zkus jinou!' };
+                }
+
+                if (!forceAcceptedSuggestion && aiRes.suggestion && normalize(aiRes.suggestion) !== normalize(trimmed)) {
                     return {
-                        valid: true,
-                        tier: aiRes.tier,
-                        canonical: aiRes.canonical || trimmed
+                        needsConfirm: true,
+                        suggestion: aiRes.suggestion,
+                        message: `Myslel jsi „${aiRes.suggestion}“? Stiskni Enter pro potvrzení.`
                     };
                 }
 
-                return {
-                    valid: false,
-                    tier: 'Miss',
-                    canonical: trimmed,
-                    reason: aiRes?.reason || 'AI tuto odpověď na otázku neuznala.'
-                };
+                if (aiRes.valid && TIERS[aiRes.tier] && aiRes.tier !== 'Miss') {
+                    return { valid: true, tier: aiRes.tier, canonical: aiRes.canonical || trimmed };
+                }
+
+                return { valid: false, tier: 'Miss', canonical: trimmed, reason: 'Tohle na zadanou otázku nesedí.' };
             } catch (err) {
                 game.timerPaused = false;
                 const fb = evaluateFallbackKnowledge(trimmed, qObj);
@@ -1648,7 +1653,7 @@ Vrať POUZE čistý JSON objekt bez markdownu.`;
                     valid: false,
                     tier: 'Miss',
                     canonical: trimmed,
-                    reason: `Chyba AI ověření (${err?.message || 'neznámá chyba'}). Zkontroluj API klíč v kódu / Google AI Studio.`
+                    reason: `AI ověření selhalo (${err?.message || 'neznámá chyba'}). Zkontroluj GEMINI_API_KEY.`
                 };
             }
         }
