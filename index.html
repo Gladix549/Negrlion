@@ -374,6 +374,7 @@
                 }
             });
 
+            // Pouze aktualizuje stav přihlášení a zámek, nikdy automaticky nespouští hru
             onAuthStateChanged(auth, async (user) => {
                 currentUser = user || null;
                 if (user) {
@@ -385,7 +386,9 @@
                 } else {
                     window.__fbRemoteLock = null;
                 }
-                refreshStartLockUI();
+                if (game.mode === 'start') {
+                    refreshStartLockUI();
+                }
             });
 
             window.__fb.loadSharedQuestions(dateKey).then((shared) => {
@@ -896,7 +899,6 @@
             }
 
             if (tier === 'Plankton') {
-                // Womp womp engine stall
                 [0, 0.22].forEach((offset, idx) => {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
@@ -1076,7 +1078,6 @@
             world.pendingAnswer = answerText;
             world.pendingQuestion = questionPrompt;
 
-            // Zanecháme odpověď plavat ve vodě nad místem ponoru
             world.floatingAnswer = {
                 text: answerText,
                 depth: Math.max(20, world.subDepth - 25),
@@ -1084,7 +1085,6 @@
                 alpha: 1
             };
 
-            // Identický neutrální start (žádné spoilery předem)
             world.phase = 'anticipate';
             world.phaseTimer = 0;
             world.phaseDuration = 0.52;
@@ -1107,7 +1107,6 @@
             const tInfo = TIERS[tier] || TIERS.Miss;
 
             if (tier === 'Plankton') {
-                // Chcípne motor, zhasne reflektor, zakouří
                 world.headlightOff = true;
                 world.subAngle = 0.35;
                 world.shakeMag = 6;
@@ -1143,12 +1142,10 @@
                 spawnExplosion(world.subDepth, '#fbbf24', 95, 1.85);
                 setTimeout(() => spawnExplosion(world.subDepth, '#fef08a', 60, 1.4), 140);
             } else {
-                // Miss
                 world.shakeMag = 4;
                 spawnSonar(world.subDepth, '#94a3b8', 90);
             }
 
-            // Odhalení bodů až po zastavení ponorky ("BOOOM")
             game.totalPoints += tInfo.points;
             document.getElementById('hud-points-value').textContent = String(game.totalPoints);
             document.getElementById('hud-depth-value').textContent = Math.round(world.subDepth).toLocaleString('cs-CZ');
@@ -1215,18 +1212,15 @@
                 const remaining = Math.max(0, world.targetDepth - world.subDepth);
 
                 if (world.pendingTier === 'Plankton') {
-                    // Rozjede se jen lehce a zrychlení brzy chcípne
                     world.diveVelocity = Math.min(240, 55 + traveled * 1.4);
                     updateDiveAudio(0.22);
                 } else {
-                    // Exponenciální zrychlování podle uražené hloubky
                     const accelRate = world.pendingTier === 'One in a Negrlion' ? 2.65 : 2.15;
                     const desiredSpeed = Math.min(4600, 65 * Math.pow(1 + traveled / 260, accelRate));
-                    world.diveVelocity += (desiredSpeed - world.subDepth * 0 > 0 ? (desiredSpeed - world.diveVelocity) : 0) * Math.min(1, safeDt * 8);
+                    world.diveVelocity += (desiredSpeed - world.diveVelocity) * Math.min(1, safeDt * 8);
                     const intensity = Math.min(1, traveled / 2800);
                     updateDiveAudio(intensity);
 
-                    // Blesky a podvodní proudy při hlubším ponoru
                     if (world.subDepth > 900 && Math.random() < safeDt * (world.subDepth > 2200 ? 4.2 : 1.8)) {
                         triggerLightningBolt();
                         world.shakeMag = Math.max(world.shakeMag, world.subDepth > 2200 ? 9 : 5);
@@ -1237,7 +1231,6 @@
                     }
                 }
 
-                // Hladké zabrzdění těsně před cílovou hloubkou
                 const brakeZone = Math.max(60, world.diveVelocity * 0.14);
                 let step = world.diveVelocity * safeDt;
                 if (remaining < brakeZone && remaining > 0) {
@@ -1247,7 +1240,6 @@
                 if (step >= remaining) {
                     world.subDepth = world.targetDepth;
                     if (world.pendingTier === 'One in a Negrlion') {
-                        // Krátké ztmavení před mega zlatou explozí
                         world.phase = 'blackout';
                         world.phaseTimer = 0;
                         world.phaseDuration = 0.42;
@@ -1281,14 +1273,12 @@
                 stopDiveAudioLoop();
             }
 
-            // Plynulé boční vlnění ponorky + náraz do podvodního proudu
             const swayAmp = world.phase === 'diving' ? 14 : 5;
             const currentOffset = world.currentHitTimer > 0
                 ? Math.sin((0.45 - world.currentHitTimer) * Math.PI * 4) * 26 * world.currentHitDir
                 : 0;
             world.subSwayX = Math.sin(world.time * 2.3) * swayAmp + currentOffset;
 
-            // Plynulá kamera sledující ponorku (ponorka se posouvá níž, když letí rychle)
             const leadOffset = world.phase === 'diving' ? Math.min(180, world.diveVelocity * 0.05) : 0;
             const desiredCamDepth = world.subDepth + leadOffset;
             world.cameraDepth += (desiredCamDepth - world.cameraDepth) * Math.min(1, safeDt * 9.5);
@@ -1296,7 +1286,6 @@
             document.getElementById('hud-depth-value').textContent = Math.round(world.subDepth).toLocaleString('cs-CZ');
             document.getElementById('hud-zone-label').textContent = getBiomeLabel(world.subDepth);
 
-            // Aktualizace částic, bublin, kouře a sonarů
             for (let i = world.bubbles.length - 1; i >= 0; i--) {
                 const b = world.bubbles[i];
                 b.depth -= b.vy * safeDt;
@@ -1343,7 +1332,6 @@
             const h = world.height;
             const camD = world.cameraDepth;
 
-            // Ztmavování vody s hloubkou
             const darkness = Math.min(0.82, camD / 5500);
             const grad = ctx.createLinearGradient(0, 0, 0, h);
             grad.addColorStop(0, camD < 120 ? '#082f49' : '#020617');
@@ -1359,7 +1347,6 @@
                 ctx.translate(sx, sy);
             }
 
-            // Hladina oceánu (pokud je kamera blízko 0 m)
             const surfaceY = depthToScreenY(0);
             if (surfaceY > -80 && surfaceY < h + 80) {
                 ctx.beginPath();
@@ -1385,7 +1372,6 @@
                 ctx.stroke();
             }
 
-            // Hloubkové značky po levé straně
             const stepMeters = 250;
             const firstMark = Math.max(250, Math.floor((camD - 600) / stepMeters) * stepMeters);
             const lastMark = camD + 1600;
@@ -1404,7 +1390,6 @@
                 ctx.fillText(`${m.toLocaleString('cs-CZ')} m`, 60, y + 4);
             }
 
-            // Tajné hlubinné město od 3 200 m
             if (camD > 2900) {
                 const cityAlpha = Math.min(0.55, (camD - 2900) / 1500);
                 ctx.fillStyle = `rgba(251, 191, 36, ${cityAlpha * 0.14})`;
@@ -1427,7 +1412,6 @@
                 }
             }
 
-            // Plovoucí odpověď zanechaná nad místem ponoru
             if (world.floatingAnswer) {
                 const fy = depthToScreenY(world.floatingAnswer.depth);
                 if (fy > -40 && fy < h + 40) {
@@ -1450,7 +1434,6 @@
                 }
             }
 
-            // Sonarové vlny
             for (const sn of world.sonars) {
                 const sy = depthToScreenY(sn.depth);
                 ctx.save();
@@ -1463,7 +1446,6 @@
                 ctx.restore();
             }
 
-            // Bubliny
             for (const b of world.bubbles) {
                 const by = depthToScreenY(b.depth);
                 if (by < -20 || by > h + 20) continue;
@@ -1476,7 +1458,6 @@
                 ctx.restore();
             }
 
-            // Kouř při chcípnutí motoru
             for (const s of world.smokePuffs) {
                 const sy = depthToScreenY(s.depth);
                 ctx.save();
@@ -1488,7 +1469,6 @@
                 ctx.restore();
             }
 
-            // Ponorka
             const subX = w * 0.5 + world.subSwayX;
             const subY = depthToScreenY(world.subDepth) + (world.phase === 'idle' ? Math.sin(world.time * 2.2) * 5 : 0);
 
@@ -1496,7 +1476,6 @@
             ctx.translate(subX, subY);
             ctx.rotate(world.subAngle);
 
-            // Kužel reflektoru
             if (!world.headlightOff) {
                 const beamLen = 220 + world.spotlight * 120;
                 const beamGrad = ctx.createLinearGradient(28, 0, 28 + beamLen, 0);
@@ -1512,14 +1491,12 @@
                 ctx.fill();
             }
 
-            // Zadní vrtule
             const propSpin = Math.sin(world.time * (world.phase === 'diving' ? 42 : 12)) * 8;
             ctx.fillStyle = '#94a3b8';
             ctx.fillRect(-38, -2, 8, 4);
             ctx.fillStyle = '#cbd5e1';
             ctx.fillRect(-41, -propSpin * 0.5 - 4, 3, Math.abs(propSpin) + 8);
 
-            // Trup ponorky
             ctx.fillStyle = '#facc15';
             ctx.beginPath();
             ctx.ellipse(0, 0, 32, 16, 0, 0, Math.PI * 2);
@@ -1528,13 +1505,11 @@
             ctx.strokeStyle = '#ca8a04';
             ctx.stroke();
 
-            // Věžička
             ctx.fillStyle = '#eab308';
             ctx.beginPath();
             ctx.roundRect(-8, -23, 16, 10, 4);
             ctx.fill();
 
-            // Okénka
             ctx.fillStyle = '#0f172a';
             [-12, 0, 12].forEach((ox) => {
                 ctx.beginPath();
@@ -1547,7 +1522,6 @@
                 ctx.fillStyle = '#0f172a';
             });
 
-            // Přední světlo
             ctx.beginPath();
             ctx.arc(31, 0, 3.5, 0, Math.PI * 2);
             ctx.fillStyle = world.headlightOff ? '#334155' : world.beamColor;
@@ -1555,7 +1529,6 @@
 
             ctx.restore();
 
-            // Explozivní částice
             for (const pt of world.particles) {
                 const py = depthToScreenY(pt.depth);
                 ctx.save();
@@ -1567,7 +1540,6 @@
                 ctx.restore();
             }
 
-            // Blesk
             if (world.lightningBolt && world.lightningBolt.alpha > 0.02) {
                 ctx.save();
                 ctx.globalAlpha = world.lightningBolt.alpha;
@@ -1582,7 +1554,6 @@
                 ctx.restore();
             }
 
-            // Blackout před zlatou explozí
             if (world.blackoutAlpha > 0.01) {
                 ctx.fillStyle = `rgba(2, 6, 23, ${Math.min(0.96, world.blackoutAlpha)})`;
                 ctx.fillRect(0, 0, w, h);
@@ -1607,7 +1578,6 @@
             const norm = normalize(rawAnswer);
             if (!norm) return null;
 
-            // Vlastní synonyma z Admin panelu (např. pepa=Josef)
             if (qObj.synonyms) {
                 const pairs = String(qObj.synonyms).split(',');
                 for (const pair of pairs) {
@@ -1636,7 +1606,6 @@
                     if (nItem === norm) {
                         return { valid: true, tier: b.tier, canonical: item };
                     }
-                    // Křestní jméno nebo příjmení u víceslovných jmen
                     const parts = item.trim().split(/\s+/);
                     if (parts.length >= 2) {
                         const first = normalize(parts[0]);
@@ -1711,7 +1680,6 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
                 }
             }
 
-            // Zastavíme časovač během ověřování přes AI
             game.timerPaused = true;
             const fbBox = document.getElementById('feedback-box');
             fbBox.className = 'mt-3 px-4 py-3 rounded-2xl border border-cyan-400/35 bg-cyan-500/10 text-cyan-200 text-xs sm:text-sm font-semibold';
@@ -2151,6 +2119,7 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
         refreshStartLockUI();
 
         document.getElementById('btn-start-dive').addEventListener('click', async () => {
+            if (game.mode !== 'start') return;
             ensureAudio();
             const locked = getLockedResult();
             if (locked) {
@@ -2168,6 +2137,8 @@ Odpovídej VÝHRADNĚ čistým JSON objektem bez markdown bloků:
                         msgEl.textContent = 'Přihlášení přes Google se nepodařilo. Zkus to znovu.';
                         return;
                     }
+                    refreshStartLockUI();
+                    return;
                 }
                 const existingAttempt = await window.__fb.getUserDailyAttempt(getTodayKey(), user.uid);
                 if (existingAttempt?.started || existingAttempt?.completed) {
